@@ -1,0 +1,60 @@
+CREATE TABLE IF NOT EXISTS document_records (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  doc_id TEXT NOT NULL UNIQUE,
+  site_id TEXT NOT NULL,
+  path_id TEXT,
+  name TEXT,
+  web_url TEXT,
+  parent_path TEXT,
+  mime_type TEXT,
+  size_bytes BIGINT,
+  source TEXT,
+  uploader TEXT,
+  status TEXT NOT NULL DEFAULT 'DISCOVERED',
+  retry_count INT DEFAULT 0,
+  worker_id TEXT,
+  total_pages INT DEFAULT 0,
+  last_page INT DEFAULT 0,
+  chunks_indexed INT DEFAULT 0,
+  chunks_es INT DEFAULT 0,
+  chunks_qdrant INT DEFAULT 0,
+  discovered_at TIMESTAMPTZ DEFAULT now(),
+  enqueued_at TIMESTAMPTZ,
+  download_started_at TIMESTAMPTZ,
+  download_ended_at TIMESTAMPTZ,
+  parse_started_at TIMESTAMPTZ,
+  index_started_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  failed_at TIMESTAMPTZ,
+  deleted_at TIMESTAMPTZ,
+  etag TEXT,
+  doc_version TEXT,
+  last_reindexed_at TIMESTAMPTZ,
+  last_error TEXT,
+  last_error_at TIMESTAMPTZ,
+  CONSTRAINT valid_status CHECK (
+    status IN (
+      'DISCOVERED',
+      'QUEUED',
+      'DOWNLOADING',
+      'DOWNLOAD_FAILED',
+      'PARSING',
+      'PARSE_FAILED',
+      'CHUNKING',
+      'INDEXING',
+      'INDEX_FAILED',
+      'COMPLETED',
+      'FAILED_PERMANENT',
+      'DELETED'
+    )
+  )
+);
+
+CREATE TABLE IF NOT EXISTS document_page_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  doc_id TEXT NOT NULL REFERENCES document_records(doc_id),
+  page_number INT NOT NULL,
+  chunks_count INT,
+  worker_id TEXT,
+  indexed_at TIMESTAMPTZ DEFAULT now()
+);

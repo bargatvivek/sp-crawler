@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SharePoint Crawler — Full Architecture</title>
+<style>
+:root {
+  --bg: #08090e;
+  --bg1: #0d1018;
+  --bg2: #111420;
+  --bg3: #161b2c;
+  --border: #1e2540;
+  --border2: #252d42;
+  --text: #d4daf0;
+  --text2: #7a87b0;
+  --text3: #4a5470;
+  --blue: #4a8ef5;
+  --blue-dim: #1a2d55;
+  --purple: #8b67f5;
+  --purple-dim: #1f1840;
+  --teal: #22c5a0;
+  --teal-dim: #0d2e26;
+  --amber: #f0a030;
+  --amber-dim: #2e1e08;
+  --red: #e84545;
+  --red-dim: #2a1010;
+  --green: #40c068;
+  --green-dim: #0d2415;
+  --pink: #e050a0;
+  --mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace;
+  --sans: system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.7; }
+
+/* Layout */
+.shell { display: flex; min-height: 100vh; }
+nav {
+  width: 240px; min-width: 240px; background: var(--bg1); border-right: 1px solid var(--border);
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 0;
+}
+.nav-logo { padding: 20px 18px 16px; border-bottom: 1px solid var(--border); }
+.nav-logo .logo-mark { display: flex; align-items: center; gap: 9px; }
+.logo-icon { width: 28px; height: 28px; background: linear-gradient(135deg,var(--blue),var(--purple)); border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.logo-text { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text); letter-spacing: .04em; }
+.logo-sub { font-size: 10px; color: var(--text3); font-family: var(--mono); letter-spacing: .06em; margin-top: 2px; }
+nav ul { list-style: none; padding: 12px 0; }
+nav ul li a {
+  display: flex; align-items: center; gap: 8px; padding: 7px 18px; font-size: 12px;
+  color: var(--text3); text-decoration: none; letter-spacing: .02em;
+  border-left: 2px solid transparent; transition: all .15s;
+}
+nav ul li a:hover { color: var(--text); background: var(--bg2); }
+nav ul li a.active { color: var(--blue); border-left-color: var(--blue); background: var(--blue-dim); }
+nav ul li.section-head { padding: 14px 18px 5px; font-size: 10px; color: var(--text3); letter-spacing: .1em; font-weight: 600; text-transform: uppercase; }
+main { flex: 1; padding: 40px 48px; max-width: 1000px; }
+section { margin-bottom: 64px; scroll-margin-top: 24px; }
+h1 { font-size: 26px; font-weight: 700; color: #e8edff; margin-bottom: 8px; letter-spacing: -.02em; }
+h2 { font-size: 19px; font-weight: 600; color: #c8d4f0; margin: 40px 0 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+h3 { font-size: 15px; font-weight: 600; color: var(--text); margin: 24px 0 10px; }
+h4 { font-size: 13px; font-weight: 600; color: var(--text2); margin: 16px 0 8px; letter-spacing: .03em; text-transform: uppercase; }
+p { color: var(--text2); margin-bottom: 12px; }
+strong { color: var(--text); font-weight: 600; }
+
+/* Components */
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 12px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .04em; }
+.tag-blue { background: var(--blue-dim); color: var(--blue); border: 1px solid #1e3570; }
+.tag-purple { background: var(--purple-dim); color: var(--purple); border: 1px solid #2a1a60; }
+.tag-teal { background: var(--teal-dim); color: var(--teal); border: 1px solid #0f3530; }
+.tag-amber { background: var(--amber-dim); color: var(--amber); border: 1px solid #3a2408; }
+.tag-red { background: var(--red-dim); color: var(--red); border: 1px solid #3a1010; }
+.tag-green { background: var(--green-dim); color: var(--green); border: 1px solid #0f2e18; }
+.tag-pink { background: #2a0e22; color: var(--pink); border: 1px solid #401030; }
+.tag-gray { background: #141820; color: var(--text3); border: 1px solid var(--border); }
+
+code, .mono { font-family: var(--mono); font-size: 12px; color: #94a3c8; background: var(--bg2); padding: 1px 5px; border-radius: 4px; }
+pre {
+  background: var(--bg1); border: 1px solid var(--border); border-radius: 10px;
+  padding: 18px 20px; margin: 14px 0; overflow-x: auto; font-family: var(--mono);
+  font-size: 12px; line-height: 1.8; color: #8fa0cc;
+}
+pre .c { color: var(--text3); }
+pre .k { color: var(--blue); }
+pre .s { color: var(--teal); }
+pre .n { color: #c4a8ff; }
+pre .v { color: var(--amber); }
+pre .h { color: var(--text2); font-weight: 600; }
+
+.box { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; margin: 12px 0; }
+.box-blue  { background: var(--blue-dim);   border-color: #1e3570; }
+.box-amber { background: var(--amber-dim);  border-color: #3a2408; }
+.box-red   { background: var(--red-dim);    border-color: #3a1010; }
+.box-green { background: var(--green-dim);  border-color: #0f2e18; }
+.box-purple{ background: var(--purple-dim); border-color: #2a1a60; }
+
+.box-title { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 10px; }
+.box-blue   .box-title { color: var(--blue); }
+.box-amber  .box-title { color: var(--amber); }
+.box-red    .box-title { color: var(--red); }
+.box-green  .box-title { color: var(--green); }
+.box-purple .box-title { color: var(--purple); }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin: 14px 0; }
+.grid-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 12px 0; }
+
+table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+thead tr { background: var(--bg2); }
+th { padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text3); border-bottom: 1px solid var(--border2); }
+td { padding: 9px 14px; border-bottom: 1px solid var(--border); color: var(--text2); vertical-align: top; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--bg2); }
+
+.flow { display: flex; flex-direction: column; gap: 0; margin: 16px 0; }
+.flow-step {
+  display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px;
+  background: var(--bg2); border: 1px solid var(--border); position: relative;
+}
+.flow-step:first-child { border-radius: 10px 10px 0 0; }
+.flow-step:last-child  { border-radius: 0 0 10px 10px; }
+.flow-step:not(:last-child) { border-bottom: none; }
+.step-num {
+  width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; margin-top: 1px;
+  font-family: var(--mono);
+}
+.step-n-blue   { background: var(--blue-dim);   color: var(--blue);   border: 1px solid #1e3570; }
+.step-n-purple { background: var(--purple-dim); color: var(--purple); border: 1px solid #2a1a60; }
+.step-n-teal   { background: var(--teal-dim);   color: var(--teal);   border: 1px solid #0f3530; }
+.step-n-amber  { background: var(--amber-dim);  color: var(--amber);  border: 1px solid #3a2408; }
+.step-n-green  { background: var(--green-dim);  color: var(--green);  border: 1px solid #0f2e18; }
+.step-n-red    { background: var(--red-dim);    color: var(--red);    border: 1px solid #3a1010; }
+.step-n-pink   { background: #2a0e22; color: var(--pink); border: 1px solid #401030; }
+.step-body { flex: 1; }
+.step-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.step-desc  { font-size: 12px; color: var(--text2); line-height: 1.6; }
+
+.status-flow { display: flex; flex-wrap: wrap; gap: 0; align-items: center; margin: 16px 0; }
+.status-pill {
+  padding: 6px 14px; border-radius: 20px; font-family: var(--mono); font-size: 11px;
+  font-weight: 600; border: 1px solid;
+}
+.status-arrow { color: var(--text3); font-size: 14px; padding: 0 6px; }
+
+.kv { display: flex; flex-direction: column; gap: 8px; }
+.kv-row { display: grid; grid-template-columns: 200px 1fr; gap: 12px; align-items: start; }
+.kv-key { font-family: var(--mono); font-size: 11px; color: var(--blue); padding: 3px 0; }
+.kv-val { font-size: 12px; color: var(--text2); }
+
+.callout { border-left: 3px solid; padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+.callout-blue   { border-color: var(--blue);   background: var(--blue-dim); }
+.callout-amber  { border-color: var(--amber);  background: var(--amber-dim); }
+.callout-green  { border-color: var(--green);  background: var(--green-dim); }
+.callout-red    { border-color: var(--red);    background: var(--red-dim); }
+.callout-purple { border-color: var(--purple); background: var(--purple-dim); }
+.callout p { margin: 0; font-size: 12px; }
+.callout strong { display: block; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; margin-bottom: 4px; }
+
+.hero-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--bg2); border: 1px solid var(--border2); border-radius: 20px; padding: 4px 12px; font-size: 11px; color: var(--text3); font-family: var(--mono); margin-bottom: 14px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; }
+
+/* Architecture box */
+.arch-box {
+  background: var(--bg1); border: 1px solid var(--border2); border-radius: 12px;
+  padding: 20px; margin: 14px 0; font-family: var(--mono); font-size: 11px;
+  line-height: 1.9; color: var(--text2); white-space: pre; overflow-x: auto;
+}
+.ab { color: var(--blue); }
+.at { color: var(--teal); }
+.ap { color: var(--purple); }
+.aa { color: var(--amber); }
+.ar { color: var(--red); }
+.ag { color: var(--green); }
+.ak { color: var(--pink); }
+.am { color: var(--text3); }
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- NAV -->
+<nav>
+  <div class="nav-logo">
+    <div class="logo-mark">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <div class="logo-text">SP Crawler</div>
+        <div class="logo-sub">Architecture v3</div>
+      </div>
+    </div>
+  </div>
+  <ul>
+    <li class="section-head">Overview</li>
+    <li><a href="#topology">System topology</a></li>
+    <li><a href="#paths">Watched paths</a></li>
+    <li class="section-head">Ingestion</li>
+    <li><a href="#three-paths">Three ingestion paths</a></li>
+    <li><a href="#delta">Delta crawling</a></li>
+    <li><a href="#streaming">File streaming</a></li>
+    <li class="section-head">Queue</li>
+    <li><a href="#kafka">Confluent Kafka</a></li>
+    <li><a href="#worker">Worker design</a></li>
+    <li><a href="#fault">Fault tolerance</a></li>
+    <li class="section-head">Storage</li>
+    <li><a href="#redis">Redis schema</a></li>
+    <li><a href="#postgres">Postgres tracker</a></li>
+    <li><a href="#elastic">Elasticsearch</a></li>
+    <li><a href="#qdrant">Qdrant + RAG</a></li>
+    <li class="section-head">Security</li>
+    <li><a href="#acl">ACL system</a></li>
+    <li><a href="#webhooks">SharePoint webhooks</a></li>
+    <li class="section-head">Metadata</li>
+    <li><a href="#ids">ID lineage</a></li>
+    <li><a href="#background">Background tasks</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<!-- HERO -->
+<section id="topology">
+  <div class="hero-pill"><span class="dot"></span> Production-grade · Python · Confluent Kafka · Redis · PG · ES · Qdrant</div>
+  <h1>SharePoint Crawler — Complete Architecture</h1>
+  <p>End-to-end reference covering every subsystem: streaming ingestion, delta crawling, fault-tolerant Kafka workers, idempotent Elasticsearch indexing, vector RAG via Qdrant, per-chunk ACL, and document status tracking in Postgres.</p>
+
+  <div class="arch-box"><span class="am">┌─────────────────────────────────────────────────────────────────────────────┐
+│                         CONTROL PLANE                                       │
+│  </span><span class="ab">PathCrawlerRegistry</span><span class="am">  (asyncio, hot-reload every 60s)                         │
+│    └─ one asyncio.Task per enabled WatchedPath, each with its own schedule  │
+└───────────────────────┬─────────────────────────────────────────────────────┘
+                        │  Graph API delta queries (per-path delta token)
+          ┌─────────────┼──────────────────────────────┐
+          │             │                              │
+    </span><span class="at">Watched Path 1</span><span class="am">   </span><span class="at">Watched Path 2</span><span class="am">            </span><span class="at">Watched Path N</span><span class="am">
+    </span><span class="at">Doc Library</span><span class="am">     </span><span class="at">People List</span><span class="am">              </span><span class="at">Folder</span><span class="am">
+          │             │                              │
+          └─────────────┴──────────┬───────────────────┘
+                                   │ publish(doc_event, priority)
+                    ┌──────────────▼──────────────────────┐
+                    │   </span><span class="ap">Confluent Kafka</span><span class="am">                      │
+                    │   sp.documents.crawl   (main)       │
+                    │   sp.documents.deletes  (deletes)   │
+                    │   sp.documents.dlq      (dead letter)│
+                    └──────────────┬──────────────────────┘
+                                   │ consume (group: sp-crawlers)
+            ┌──────────────────────┼──────────────────────┐
+            │                      │                      │
+       </span><span class="aa">Worker 1</span><span class="am">             </span><span class="aa">Worker 2</span><span class="am">             </span><span class="aa">Worker N</span><span class="am">
+       </span><span class="aa">semaphore(10)</span><span class="am">        </span><span class="aa">semaphore(10)</span><span class="am">        </span><span class="aa">semaphore(10)</span><span class="am">
+            │                      │                      │
+            └───────┬──────────────┴──────────────────────┘
+                    │  per-doc pipeline
+    ┌───────────────▼──────────────────────────────────────────┐
+    │  </span><span class="ab">Redis</span><span class="am">  lock · checkpoint · delta token · ACL cache · stats │
+    ├──────────────────────────────────────────────────────────┤
+    │  </span><span class="ag">Postgres</span><span class="am"> document_records (status machine, audit trail)    │
+    ├──────────────────────────────────────────────────────────┤
+    │  </span><span class="at">Elasticsearch</span><span class="am"> idempotent chunk upsert (chunk_id = SHA-256)  │
+    ├──────────────────────────────────────────────────────────┤
+    │  </span><span class="ap">Qdrant</span><span class="am"> vector upsert (same chunk_id → point_id)           │
+    └──────────────────────────────────────────────────────────┘</span></div>
+
+  <h2>Component inventory</h2>
+  <div class="grid3">
+    <div class="box">
+      <div class="box-title" style="color:var(--blue)">API Layer</div>
+      <p style="font-size:12px;">FastAPI. Mounts path config CRUD, multi-file upload, status polling, webhook receiver. Shares state (store, producer, connector) via <code>app.state</code>.</p>
+    </div>
+    <div class="box">
+      <div class="box-title" style="color:var(--purple)">PathCrawlerRegistry</div>
+      <p style="font-size:12px;">Background asyncio task. Reconciles running crawlers vs Redis-configured paths every 60 s. Hot-reloads without restart.</p>
+    </div>
+    <div class="box">
+      <div class="box-title" style="color:var(--amber)">CrawlWorker</div>
+      <p style="font-size:12px;">Kafka consumer. asyncio.Semaphore limits in-flight docs. Manual commit (at-least-once). Routes by <code>source</code> field.</p>
+    </div>
+    <div class="box">
+      <div class="box-title" style="color:var(--teal)">DocumentProcessor</div>
+      <p style="font-size:12px;">Streaming parser. PDF via pdfminer page-by-page. DOCX/XLSX/PPTX via thread executor. SemanticChunker with overlap.</p>
+    </div>
+    <div class="box">
+      <div class="box-title" style="color:var(--green)">RedisStore</div>
+      <p style="font-size:12px;">Single interface for: doc checkpoints, path config, delta tokens, ACL cache, distributed locks, worker registry, stats.</p>
+    </div>
+    <div class="box">
+      <div class="box-title" style="color:var(--pink)">Postgres Tracker</div>
+      <p style="font-size:12px;">document_records table. 12-state status machine. Each transition timestamped. Per-page events for audit. Never deleted.</p>
+    </div>
+  </div>
+</section>
+
+<!-- WATCHED PATHS -->
+<section id="paths">
+  <h2>Watched paths — configuration model</h2>
+  <p>Every source is a <strong>WatchedPath</strong> stored in Redis. The Admin UI does CRUD; the PathCrawlerRegistry reads them every 60 s and reconciles running asyncio tasks.</p>
+
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Description</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td><code>path_id</code></td><td>uuid hex</td><td>Primary key</td><td><code>a3f2c1...</code></td></tr>
+      <tr><td><code>path_type</code></td><td>enum</td><td>document_library · list_people · list_projects · list_generic · folder</td><td><code>document_library</code></td></tr>
+      <tr><td><code>site_id</code></td><td>string</td><td>Graph API site identifier</td><td><code>site-hr-abc</code></td></tr>
+      <tr><td><code>drive_id</code></td><td>string?</td><td>Specific drive (blank = default drive)</td><td><code>drive-xyz</code></td></tr>
+      <tr><td><code>list_id</code></td><td>string?</td><td>List ID for LIST_* types</td><td><code>list-people</code></td></tr>
+      <tr><td><code>folder_path</code></td><td>string?</td><td>Relative path within drive for FOLDER type</td><td><code>Shared/Contracts/Active</code></td></tr>
+      <tr><td><code>crawl_interval_minutes</code></td><td>int</td><td>How often to poll for delta changes</td><td><code>30</code></td></tr>
+      <tr><td><code>max_concurrent_docs</code></td><td>int</td><td>Worker semaphore size for this path. 0 = unlimited (lists)</td><td><code>10</code></td></tr>
+      <tr><td><code>include_extensions</code></td><td>string</td><td>Comma-sep filter. Empty = all</td><td><code>pdf,docx,xlsx</code></td></tr>
+      <tr><td><code>exclude_folders</code></td><td>string</td><td>Folder names to skip during crawl</td><td><code>Archive,Old</code></td></tr>
+      <tr><td><code>delta_token</code></td><td>string</td><td>Per-path Graph API delta token (independent from other paths)</td><td><code>odata_delta_...</code></td></tr>
+      <tr><td><code>enabled</code></td><td>bool</td><td>Crawler active? Toggle from UI without deleting</td><td><code>true</code></td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout callout-blue">
+    <p><strong>Key design: per-path delta token</strong> Each WatchedPath has its own delta token stored in Redis at <code>path:delta:{path_id}</code>. Two document libraries on the same SharePoint site crawl completely independently — one slow or erroring path cannot block another.</p>
+  </div>
+</section>
+
+<!-- THREE PATHS -->
+<section id="three-paths">
+  <h2>Three ingestion paths → one Kafka topic</h2>
+  <p>All three paths publish to <strong>sp.documents.crawl</strong>. Workers consume without caring about origin.</p>
+
+  <div class="grid3">
+    <div class="box box-blue">
+      <div class="box-title">Path 1 — Delta crawl</div>
+      <p style="font-size:12px;"><strong>Trigger:</strong> Cron / asyncio timer per WatchedPath interval.<br><strong>Priority:</strong> 3 (normal).<br><strong>Source field:</strong> <code>"sharepoint"</code>.<br>Uses per-path delta token. Skips unchanged docs via ETag + cTag comparison in Redis before publishing.</p>
+    </div>
+    <div class="box box-purple">
+      <div class="box-title">Path 2 — User upload</div>
+      <p style="font-size:12px;"><strong>Trigger:</strong> POST /api/upload (multipart).<br><strong>Priority:</strong> 5 (elevated).<br><strong>Source field:</strong> <code>"user_upload"</code>.<br>Files streamed to <code>/tmp/upload_staging/</code>. Content-addressed <code>doc_id = SHA256(sha256(bytes):filename)</code>. Deduplication before Kafka publish.</p>
+    </div>
+    <div class="box box-amber">
+      <div class="box-title">Path 3 — Webhook event</div>
+      <p style="font-size:12px;"><strong>Trigger:</strong> SharePoint POST to /api/webhooks/sharepoint.<br><strong>Priority:</strong> 8 (high, real-time).<br><strong>Source field:</strong> <code>"sharepoint"</code>.<br>Returns 202 immediately. Background task calls delta API to find actual changes, then publishes.</p>
+    </div>
+  </div>
+
+  <h3>Message schema (Kafka value)</h3>
+  <pre><span class="h">{</span>
+  <span class="k">"doc_id"</span>:        <span class="s">"sha256_or_sp_item_id"</span>,   <span class="c">// deterministic identity</span>
+  <span class="k">"site_id"</span>:       <span class="s">"site-hr-abc"</span>,
+  <span class="k">"path_id"</span>:       <span class="s">"a3f2c1..."</span>,              <span class="c">// which WatchedPath</span>
+  <span class="k">"action"</span>:        <span class="s">"index"</span> <span class="c">| "delete"</span>,
+  <span class="k">"priority"</span>:      <span class="v">3</span>,                        <span class="c">// 0=low, 9=high</span>
+  <span class="k">"source"</span>:        <span class="s">"sharepoint"</span> <span class="c">| "user_upload"</span>,
+  <span class="k">"etag"</span>:          <span class="s">"W/\"abc123\""</span>,            <span class="c">// change detection</span>
+  <span class="k">"ctag"</span>:          <span class="s">"content_tag"</span>,            <span class="c">// content-level change</span>
+  <span class="k">"last_modified"</span>: <span class="s">"2026-03-22T09:00:00Z"</span>,
+  <span class="k">"size_bytes"</span>:    <span class="v">4194304</span>,
+  <span class="k">"mime_type"</span>:     <span class="s">"application/pdf"</span>,
+  <span class="k">"name"</span>:          <span class="s">"Contract-Q1-2026.pdf"</span>,
+  <span class="k">"web_url"</span>:       <span class="s">"https://..."</span>,
+  <span class="k">"parent_path"</span>:   <span class="s">"sites/hr/Shared Documents"</span>,
+  <span class="k">"list_id"</span>:       <span class="s">""</span>,                        <span class="c">// set for list items</span>
+  <span class="k">"staging_path"</span>:  <span class="s">"/tmp/upload_staging/..."</span>, <span class="c">// uploads only</span>
+  <span class="k">"uploader"</span>:      <span class="s">"user@company.com"</span>,        <span class="c">// uploads only</span>
+  <span class="k">"enqueued_at"</span>:   <span class="s">"2026-03-22T09:01:00Z"</span>,
+  <span class="k">"retry_count"</span>:   <span class="v">0</span>
+<span class="h">}</span></pre>
+</section>
+
+<!-- DELTA CRAWLING -->
+<section id="delta">
+  <h2>Delta crawling — incremental change detection</h2>
+
+  <h3>Graph API delta protocol</h3>
+  <pre><span class="c"># First crawl (no token)</span>
+GET /sites/{site_id}/drives/{drive_id}/root/delta
+<span class="c"># Returns all items + @odata.deltaLink at end of pages</span>
+
+<span class="c"># Subsequent crawls (use saved token)</span>
+GET /sites/{site_id}/drives/{drive_id}/root/delta?token={savedToken}
+<span class="c"># Returns ONLY items changed since last call</span>
+
+<span class="c"># Deleted items appear with: { "id": "...", "deleted": {} }</span>
+<span class="c"># Token extracted from @odata.deltaLink and stored in Redis</span></pre>
+
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num step-n-blue">1</div>
+      <div class="step-body">
+        <div class="step-title">Load delta token from Redis</div>
+        <div class="step-desc">Key: <code>path:delta:{path_id}</code>. Empty on first run → full crawl. Each WatchedPath has its own token, fully independent.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-blue">2</div>
+      <div class="step-body">
+        <div class="step-title">Paginate Graph API delta response</div>
+        <div class="step-desc">Follow <code>@odata.nextLink</code> until <code>@odata.deltaLink</code> appears. Each page yields changed <code>DriveItem</code> objects. Files, folders, deletions mixed.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-blue">3</div>
+      <div class="step-body">
+        <div class="step-title">Filter by extension / folder exclusions</div>
+        <div class="step-desc">Apply WatchedPath config: skip non-indexable MIME types, skip excluded folder names, skip files not matching <code>include_extensions</code>.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-teal">4</div>
+      <div class="step-body">
+        <div class="step-title">ETag + cTag change detection (before Kafka)</div>
+        <div class="step-desc">Check Redis <code>doc:cp:{doc_id}</code> for stored etag and version. If both match and status=completed → skip, do not publish. This prevents redundant Kafka messages even when the delta API returns the same item twice.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-amber">5</div>
+      <div class="step-body">
+        <div class="step-title">Publish to Kafka</div>
+        <div class="step-desc">Changed docs → <code>sp.documents.crawl</code>. Deletes → <code>sp.documents.deletes</code>. Partition key = <code>doc_id</code> → ordering guaranteed per document.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-green">6</div>
+      <div class="step-body">
+        <div class="step-title">Save new delta token</div>
+        <div class="step-desc">After full pagination, extract token from <code>@odata.deltaLink</code> URL parameter. Save to Redis. Next crawl will only see items changed after this moment.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout callout-red">
+    <p><strong>Token expiry (HTTP 410 Gone)</strong> If the Graph API returns 410, the delta token has expired (can happen after ~30 days inactivity). The connector resets the token in Redis to empty and falls back to a full crawl automatically. All existing ES chunks remain; the full crawl re-indexes with fresh etags.</p>
+  </div>
+
+  <h3>List delta (People, Projects)</h3>
+  <p>SharePoint lists do not support the <code>/delta</code> endpoint on the items resource. Instead, the connector fetches all items ordered by <code>lastModifiedDateTime desc</code> with a per-item timestamp comparison against the stored <code>ctag</code> in Redis. Only genuinely changed items are published.</p>
+</section>
+
+<!-- STREAMING -->
+<section id="streaming">
+  <h2>File streaming pipeline — zero full-load in RAM</h2>
+
+  <div class="callout callout-blue">
+    <p><strong>Core invariant</strong> A 500 MB PDF never occupies 500 MB of RAM. It uses ≈500 MB of disk (temp file) + ≈10–20 MB of RAM (one page at a time). Workers processing 10 documents simultaneously consume ≈100–200 MB RAM total.</p>
+  </div>
+
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num step-n-blue">1</div>
+      <div class="step-body">
+        <div class="step-title">HTTP streaming from Graph API</div>
+        <div class="step-desc">Worker calls <code>connector.stream_file(doc)</code>. aiohttp's <code>resp.content.iter_chunked(512KB)</code> yields raw bytes without buffering the response. For user uploads, <code>_local_file_stream(staging_path)</code> reads in 512 KB chunks from disk instead.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-blue">2</div>
+      <div class="step-body">
+        <div class="step-title">Write to temp file (required by PDF parsers)</div>
+        <div class="step-desc">PDF parsers (pdfminer, PyMuPDF) need seekable, random-access files because the PDF cross-reference table (<code>xref</code>) is at the end of the file. We pipe the HTTP stream to <code>tempfile.mkstemp()</code> on disk. Memory peak: one 512 KB chunk at a time.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-purple">3</div>
+      <div class="step-body">
+        <div class="step-title">Page-by-page parser (thread executor)</div>
+        <div class="step-desc">pdfminer's <code>extract_pages()</code> returns a lazy iterator — it reads one page's objects at a time from the xref. We run this in <code>asyncio.run_in_executor(None, ...)</code> to avoid blocking the event loop. For DOCX/XLSX/PPTX, similar executor wrapping. Memory: one page's text ≈ 50–200 KB.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-teal">4</div>
+      <div class="step-body">
+        <div class="step-title">Semantic chunking per page batch</div>
+        <div class="step-desc">Each page's text goes through <code>SemanticChunker</code>: extract tables (<code>[TABLE]…[/TABLE]</code>) → detect section headings (markdown <code>#</code> or ALL CAPS) → split on sentence boundaries respecting <code>max_chars=1500</code> → add 150-char overlap between adjacent chunks. Chunks yield immediately — no accumulation.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-amber">5</div>
+      <div class="step-body">
+        <div class="step-title">Buffer → bulk ES + Qdrant upsert</div>
+        <div class="step-desc">Chunks accumulate in a buffer (size = 20). When buffer full or page boundary, flush: ES <code>bulk index</code> + Qdrant <code>upsert</code> in parallel. Both operations use the same deterministic <code>chunk_id</code>.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-green">6</div>
+      <div class="step-body">
+        <div class="step-title">Redis checkpoint per page (mid-doc resume)</div>
+        <div class="step-desc">After each successful flush: <code>HSET doc:cp:{doc_id} last_page {n} chunks_indexed {total}</code>. If the worker crashes between page 5 and page 6, the next worker picks up from <code>last_page=5</code> and skips pages 1–5 entirely.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-green">7</div>
+      <div class="step-body">
+        <div class="step-title">Cleanup temp file</div>
+        <div class="step-desc">On completion (success or failure after max retries), <code>os.unlink(tmp_path)</code> removes the temp file. A startup cleanup task also removes stale temp files older than 24 h to guard against crash-leaving orphans.</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>Large PDF memory budget</h3>
+  <table>
+    <thead><tr><th>Item</th><th>File size</th><th>RAM used</th><th>Disk used</th></tr></thead>
+    <tbody>
+      <tr><td>5 MB PDF (≈100 pages)</td><td>5 MB</td><td>≈8 MB peak</td><td>5 MB temp</td></tr>
+      <tr><td>100 MB PDF (≈1,000 pages)</td><td>100 MB</td><td>≈12 MB peak</td><td>100 MB temp</td></tr>
+      <tr><td>500 MB PDF (≈5,000 pages)</td><td>500 MB</td><td>≈15 MB peak</td><td>500 MB temp</td></tr>
+      <tr><td>10 concurrent workers</td><td>—</td><td>≈150 MB total</td><td>≈10 × avg temp</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- KAFKA -->
+<section id="kafka">
+  <h2>Confluent Kafka — topics, partitions, delivery guarantees</h2>
+
+  <h3>Topic configuration</h3>
+  <table>
+    <thead><tr><th>Topic</th><th>Partitions</th><th>Replication</th><th>Retention</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>sp.documents.crawl</code></td><td>12</td><td>3</td><td>7 days</td><td>Main indexing queue. All three sources publish here.</td></tr>
+      <tr><td><code>sp.documents.deletes</code></td><td>6</td><td>3</td><td>3 days</td><td>Document deletion events. Separate to prioritize.</td></tr>
+      <tr><td><code>sp.documents.dlq</code></td><td>3</td><td>3</td><td>30 days</td><td>Dead-letter queue. Messages that failed 3+ retries.</td></tr>
+      <tr><td><code>sp.documents.notifications</code></td><td>6</td><td>3</td><td>1 day</td><td>Raw SharePoint webhook notifications (lightweight).</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Partition strategy</h3>
+  <div class="box">
+    <p style="font-size:13px;margin-bottom:8px;"><strong>Partition key = doc_id</strong></p>
+    <p style="font-size:12px;">Kafka hashes <code>doc_id</code> to a partition. All messages for the same document always land in the same partition. This guarantees <strong>ordering within a document</strong>: the retry message for doc_A is always processed after the original, never before. Without this, a retry could start while the original is still being processed by another worker (Kafka allows one consumer per partition per group).</p>
+  </div>
+
+  <h3>Consumer group configuration</h3>
+  <pre><span class="c"># aiokafka consumer settings</span>
+<span class="k">group_id</span>               = <span class="s">"sp-crawlers"</span>
+<span class="k">auto_offset_reset</span>      = <span class="s">"earliest"</span>
+<span class="k">enable_auto_commit</span>     = <span class="v">False</span>      <span class="c"># CRITICAL: manual commit only</span>
+<span class="k">max_poll_records</span>       = <span class="v">10</span>         <span class="c"># matches semaphore size</span>
+<span class="k">session_timeout_ms</span>     = <span class="v">30000</span>      <span class="c"># 30s before Kafka considers worker dead</span>
+<span class="k">heartbeat_interval_ms</span>  = <span class="v">10000</span>      <span class="c"># send heartbeat every 10s</span>
+
+<span class="c"># Manual commit flow:</span>
+<span class="c">#   1. poll messages → process ALL of them (gather tasks)</span>
+<span class="c">#   2. await asyncio.gather(*tasks)    → all complete</span>
+<span class="c">#   3. await consumer.commit()         → mark offset</span>
+<span class="c">#   If step 2 raises → commit never called → Kafka redelivers</span></pre>
+
+  <h3>Retry via Kafka (not in-process)</h3>
+  <div class="callout callout-amber">
+    <p><strong>Why Kafka-based retry, not in-process sleep?</strong> In-process retry (sleep + retry loop) holds the semaphore slot and the Kafka offset uncommitted for minutes. With Kafka retry, the worker NACKs by not committing, the message redelivers to any healthy worker, and the semaphore slot is freed immediately for other documents.</p>
+  </div>
+
+  <table>
+    <thead><tr><th>Attempt</th><th>Delay before re-publish</th><th>Mechanism</th></tr></thead>
+    <tbody>
+      <tr><td>1st failure</td><td>30 seconds</td><td>Worker marks failed in Redis, schedules <code>asyncio.create_task(_delayed_retry(msg, 1, 30))</code></td></tr>
+      <tr><td>2nd failure</td><td>120 seconds</td><td>Same — retry_count=2 in message</td></tr>
+      <tr><td>3rd failure</td><td>300 seconds</td><td>Same — retry_count=3</td></tr>
+      <tr><td>4th failure</td><td>—</td><td>Publish to <code>sp.documents.dlq</code>. Update Postgres status to <code>FAILED_PERMANENT</code>.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- WORKER -->
+<section id="worker">
+  <h2>Worker design — concurrency and routing</h2>
+
+  <h3>asyncio.Semaphore concurrency control</h3>
+  <pre><span class="k">class</span> CrawlWorker:
+    <span class="k">def</span> <span class="n">__init__</span>(<span class="n">self</span>, ..., <span class="n">max_concurrent</span>=<span class="v">10</span>):
+        <span class="n">self._semaphore</span> = asyncio.Semaphore(<span class="n">max_concurrent</span>)
+
+    <span class="k">async def</span> <span class="n">_handle_message</span>(<span class="n">self</span>, <span class="n">kafka_msg</span>):
+        <span class="k">if</span> <span class="n">is_list_item</span>:
+            <span class="k">await</span> <span class="n">self._process_list_doc</span>(<span class="n">msg</span>)  <span class="c"># bypass semaphore</span>
+            <span class="k">return</span>
+
+        <span class="k">async with</span> <span class="n">self._semaphore</span>:          <span class="c"># blocks if 10 docs in flight</span>
+            <span class="c"># lock, process, checkpoint, release</span></pre>
+
+  <p>List items (People, Projects) are exempt from the semaphore because they involve zero file I/O — they are flat JSON fields that index in milliseconds. The semaphore only gates heavy document processing (file download + PDF parse).</p>
+
+  <h3>Source routing within worker</h3>
+  <table>
+    <thead><tr><th>msg.source</th><th>msg.list_id</th><th>Processing path</th></tr></thead>
+    <tbody>
+      <tr><td><code>sharepoint</code></td><td>empty</td><td>Stream from Graph API → temp file → parse → chunk</td></tr>
+      <tr><td><code>user_upload</code></td><td>empty</td><td>Read from <code>staging_path</code> → temp already on disk → parse → chunk</td></tr>
+      <tr><td><code>sharepoint</code></td><td>set</td><td>List item → build text from fields → single chunk → direct index (no semaphore)</td></tr>
+      <tr><td>any</td><td>any</td><td><code>action=delete</code> → ES delete_by_query + Qdrant delete_by_doc + Redis mark_deleted</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Distributed lock (one worker per doc)</h3>
+  <pre><span class="c"># Acquire: SET NX EX (atomic)</span>
+<span class="k">await</span> redis.set(<span class="s">f"lock:{doc_id}"</span>, worker_id, nx=<span class="v">True</span>, ex=<span class="v">300</span>)
+
+<span class="c"># Lock heartbeat: refreshes TTL every 60s while processing</span>
+<span class="k">async def</span> _lock_heartbeat(<span class="n">self</span>, <span class="n">doc_id</span>):
+    <span class="k">while True</span>:
+        <span class="k">await</span> asyncio.sleep(<span class="v">60</span>)
+        <span class="k">if</span> <span class="k">await</span> redis.get(key) == worker_id:
+            <span class="k">await</span> redis.expire(key, <span class="v">300</span>)
+
+<span class="c"># Release: Lua script (atomic check-and-delete)</span>
+<span class="c"># Only releases if we still own the lock</span></pre>
+</section>
+
+<!-- FAULT TOLERANCE -->
+<section id="fault">
+  <h2>Fault tolerance — crash at page 5 of 25 scenario</h2>
+
+  <div class="arch-box"><span class="ab">T=0    </span><span class="am">Worker-1 receives Kafka message for doc_A (25-page PDF)
+       Worker-1 acquires Redis lock: </span><span class="at">lock:doc_A = "worker-1"</span><span class="am"> (TTL=300s)
+       Worker-1 sets Postgres status: </span><span class="ag">DOWNLOADING</span>
+
+</span><span class="ab">T=30s  </span><span class="am">Pages 1-4 parsed + indexed to ES + Qdrant
+       Redis: </span><span class="at">doc:cp:doc_A → last_page=4, chunks_indexed=18, status=processing</span><span class="am">
+       Postgres: status=</span><span class="ag">PROCESSING</span><span class="am">, last_successful_page=4
+       Kafka offset NOT YET committed
+
+</span><span class="ar">T=35s  Worker-1 CRASHES (OOM, network error, pod eviction)
+</span>
+<span class="ab">T=60s  </span><span class="am">Kafka session_timeout_ms=30000 → Worker-1 considered dead
+       Kafka reassigns doc_A's partition to Worker-2
+       Worker-2 receives same Kafka message (retry_count=0, not incremented by Kafka)
+
+</span><span class="ab">T=61s  </span><span class="am">Worker-2 attempts Redis lock: </span><span class="at">lock:doc_A = "worker-1"</span><span class="am"> (still set, not yet expired)
+       Worker-2 sees lock owned by worker-1 → </span><span class="ar">WAIT</span>
+
+</span><span class="ab">T=5m   </span><span class="am">Lock TTL expires (300s from T=0, heartbeat died with worker-1)
+       Worker-2 retries lock → </span><span class="ag">SUCCESS</span><span class="am">
+       Worker-2 reads checkpoint: last_page=4, chunks_indexed=18
+       Worker-2 calls: </span><span class="at">process_stream(resume_from_page=4, chunk_start_index=18)</span><span class="am">
+       Processor skips pages 1-4 (page_num ≤ resume_from_page)
+       Worker-2 processes pages 5-25
+
+</span><span class="ab">Pages 1-4 already in ES? </span><span class="ag">YES — harmless idempotent overwrite
+</span><span class="am">       chunk_id for page 1 chunk 0 = sha256("site:doc_A:0") = SAME as before
+       ES operation: _op_type="index" (upsert) → same doc, same ID → overwrite
+       Net effect: zero duplicates, pages 1-4 re-indexed silently
+
+</span><span class="ab">T=20m  </span><span class="am">Worker-2 completes all 25 pages
+       Redis: </span><span class="ag">status=completed</span><span class="am">
+       Postgres: </span><span class="ag">status=COMPLETED</span><span class="am">, chunks_indexed=total_chunks
+       Kafka: </span><span class="ag">consumer.commit()</span><span class="am"> → offset advanced, message consumed permanently</span></div>
+
+  <div class="callout callout-green">
+    <p><strong>Why idempotency is the key enabler</strong> Without deterministic chunk IDs and ES upsert semantics, re-processing pages 1–4 would create duplicate chunks. The entire fault-tolerance model depends on idempotency being free to call process_stream with any resume point and get an identical final state.</p>
+  </div>
+</section>
+
+<!-- REDIS -->
+<section id="redis">
+  <h2>Redis schema — complete key reference</h2>
+
+  <table>
+    <thead><tr><th>Key pattern</th><th>Type</th><th>TTL</th><th>Content</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>doc:cp:{doc_id}</code></td>
+        <td>Hash</td>
+        <td>7 days</td>
+        <td>Document checkpoint (see full schema below)</td>
+      </tr>
+      <tr>
+        <td><code>path:config:{path_id}</code></td>
+        <td>Hash</td>
+        <td>None</td>
+        <td>WatchedPath config (all fields)</td>
+      </tr>
+      <tr>
+        <td><code>path:index</code></td>
+        <td>Set</td>
+        <td>None</td>
+        <td>All path_ids — iterated by registry every 60s</td>
+      </tr>
+      <tr>
+        <td><code>path:delta:{path_id}</code></td>
+        <td>String</td>
+        <td>None</td>
+        <td>Per-path Graph API delta token</td>
+      </tr>
+      <tr>
+        <td><code>site:delta:{site_id}</code></td>
+        <td>String</td>
+        <td>None</td>
+        <td>Fallback site-level delta token (legacy)</td>
+      </tr>
+      <tr>
+        <td><code>acl:{site_id}:{doc_id}</code></td>
+        <td>String (JSON)</td>
+        <td>30 min</td>
+        <td>Cached ACL: <code>{"allowed_users":[], "allowed_groups":[], "is_public":false}</code></td>
+      </tr>
+      <tr>
+        <td><code>lock:{doc_id}</code></td>
+        <td>String</td>
+        <td>300s</td>
+        <td>Worker ID holding the lock. Refreshed by heartbeat task every 60s.</td>
+      </tr>
+      <tr>
+        <td><code>stats:{date}</code></td>
+        <td>Hash</td>
+        <td>30 days</td>
+        <td>Daily counters: docs_completed, chunks_indexed, docs_failed, uploads_completed</td>
+      </tr>
+      <tr>
+        <td><code>worker:active</code></td>
+        <td>Hash</td>
+        <td>None</td>
+        <td>worker_id → JSON{host, max_concurrent, heartbeat_ts}. Stale workers (heartbeat > 60s old) marked inactive in API response.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Document checkpoint hash — all fields</h3>
+  <pre><span class="k">doc:cp:{doc_id}</span>   <span class="c"># Hash, TTL = 7 days</span>
+  <span class="h">status</span>          = <span class="s">"processing"</span>    <span class="c"># pending|processing|completed|failed|deleted</span>
+  <span class="h">site_id</span>         = <span class="s">"site-hr"</span>
+  <span class="h">path_id</span>         = <span class="s">"a3f2c1"</span>
+  <span class="h">last_page</span>       = <span class="v">4</span>              <span class="c"># last page successfully indexed (resume point)</span>
+  <span class="h">total_pages</span>     = <span class="v">25</span>
+  <span class="h">chunks_indexed</span>  = <span class="v">18</span>
+  <span class="h">etag</span>            = <span class="s">"W/\"abc123\""</span>  <span class="c"># SP ETag for change detection</span>
+  <span class="h">version</span>         = <span class="s">"cTag_xyz"</span>     <span class="c"># SP cTag (content-level)</span>
+  <span class="h">retry</span>           = <span class="v">1</span>              <span class="c"># retry_count</span>
+  <span class="h">worker_id</span>       = <span class="s">"worker-2"</span>
+  <span class="h">started_at</span>      = <span class="s">"1711234567.0"</span>
+  <span class="h">updated_at</span>      = <span class="s">"1711234999.0"</span> <span class="c"># updated after every page flush</span>
+  <span class="h">error</span>           = <span class="s">""</span>             <span class="c"># last error message (truncated to 500 chars)</span></pre>
+
+  <div class="callout callout-purple">
+    <p><strong>Why Redis AND Postgres?</strong> Redis is fast, volatile, operational state — used at 10k ops/s during crawl. Postgres is the permanent audit trail — one row per document, all status transitions recorded with timestamps. Redis can be flushed/rebuilt from Postgres state if needed.</p>
+  </div>
+</section>
+
+<!-- POSTGRES -->
+<section id="postgres">
+  <h2>Postgres — document status tracker</h2>
+
+  <h3>Schema</h3>
+  <pre><span class="k">CREATE TABLE</span> document_records (
+  <span class="c">-- Identity</span>
+  <span class="n">id</span>               UUID         <span class="k">PRIMARY KEY DEFAULT</span> gen_random_uuid(),
+  <span class="n">doc_id</span>           TEXT         <span class="k">NOT NULL UNIQUE</span>,   <span class="c">-- deterministic SHA-256</span>
+  <span class="n">site_id</span>          TEXT         <span class="k">NOT NULL</span>,
+  <span class="n">path_id</span>          TEXT,                             <span class="c">-- which WatchedPath</span>
+  <span class="n">name</span>             TEXT,
+  <span class="n">web_url</span>          TEXT,
+  <span class="n">parent_path</span>      TEXT,
+  <span class="n">mime_type</span>        TEXT,
+  <span class="n">size_bytes</span>       BIGINT,
+  <span class="n">source</span>           TEXT,                             <span class="c">-- sharepoint|user_upload</span>
+  <span class="n">uploader</span>         TEXT,                             <span class="c">-- for user uploads</span>
+
+  <span class="c">-- Status machine</span>
+  <span class="n">status</span>           TEXT         <span class="k">NOT NULL DEFAULT</span> <span class="s">'DISCOVERED'</span>,
+  <span class="n">retry_count</span>      INT          <span class="k">DEFAULT</span> 0,
+  <span class="n">worker_id</span>        TEXT,
+
+  <span class="c">-- Page-level progress</span>
+  <span class="n">total_pages</span>      INT          <span class="k">DEFAULT</span> 0,
+  <span class="n">last_page</span>        INT          <span class="k">DEFAULT</span> 0,
+  <span class="n">chunks_indexed</span>   INT          <span class="k">DEFAULT</span> 0,
+  <span class="n">chunks_es</span>        INT          <span class="k">DEFAULT</span> 0,         <span class="c">-- verified in ES</span>
+  <span class="n">chunks_qdrant</span>    INT          <span class="k">DEFAULT</span> 0,         <span class="c">-- verified in Qdrant</span>
+
+  <span class="c">-- Timestamps</span>
+  <span class="n">discovered_at</span>    TIMESTAMPTZ  <span class="k">DEFAULT</span> now(),
+  <span class="n">enqueued_at</span>      TIMESTAMPTZ,
+  <span class="n">download_started_at</span>  TIMESTAMPTZ,
+  <span class="n">download_ended_at</span>    TIMESTAMPTZ,
+  <span class="n">parse_started_at</span>     TIMESTAMPTZ,
+  <span class="n">index_started_at</span>     TIMESTAMPTZ,
+  <span class="n">completed_at</span>     TIMESTAMPTZ,
+  <span class="n">failed_at</span>        TIMESTAMPTZ,
+  <span class="n">deleted_at</span>       TIMESTAMPTZ,
+
+  <span class="c">-- Version tracking</span>
+  <span class="n">etag</span>             TEXT,
+  <span class="n">doc_version</span>      TEXT,
+  <span class="n">last_reindexed_at</span> TIMESTAMPTZ,
+
+  <span class="c">-- Error detail</span>
+  <span class="n">last_error</span>       TEXT,
+  <span class="n">last_error_at</span>    TIMESTAMPTZ,
+
+  <span class="k">CONSTRAINT</span> valid_status <span class="k">CHECK</span> (status <span class="k">IN</span> (
+    <span class="s">'DISCOVERED'</span>, <span class="s">'QUEUED'</span>, <span class="s">'DOWNLOADING'</span>, <span class="s">'DOWNLOAD_FAILED'</span>,
+    <span class="s">'PARSING'</span>, <span class="s">'PARSE_FAILED'</span>,
+    <span class="s">'CHUNKING'</span>, <span class="s">'INDEXING'</span>, <span class="s">'INDEX_FAILED'</span>,
+    <span class="s">'COMPLETED'</span>, <span class="s">'FAILED_PERMANENT'</span>, <span class="s">'DELETED'</span>
+  ))
+);</pre>
+
+  <h3>Status machine — all 12 states</h3>
+  <div class="status-flow">
+    <span class="status-pill tag-gray">DISCOVERED</span>
+    <span class="status-arrow">→</span>
+    <span class="status-pill tag-blue">QUEUED</span>
+    <span class="status-arrow">→</span>
+    <span class="status-pill tag-purple">DOWNLOADING</span>
+    <span class="status-arrow">→</span>
+    <span class="status-pill tag-amber">PARSING</span>
+    <span class="status-arrow">→</span>
+    <span class="status-pill tag-teal">CHUNKING</span>
+    <span class="status-arrow">→</span>
+    <span class="status-pill tag-purple">INDEXING</span>
+    <span class="status-arrow">→</span>
+    <span class="status-pill tag-green">COMPLETED</span>
+  </div>
+
+  <table>
+    <thead><tr><th>Status</th><th>Meaning</th><th>Next states</th><th>Set by</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag tag-gray">DISCOVERED</span></td><td>Delta crawl found document, ETag check needed</td><td>QUEUED, (skip if unchanged)</td><td>PathCrawlerRegistry</td></tr>
+      <tr><td><span class="tag tag-blue">QUEUED</span></td><td>Published to Kafka, waiting for worker</td><td>DOWNLOADING</td><td>CrawlProducer.publish_doc</td></tr>
+      <tr><td><span class="tag tag-purple">DOWNLOADING</span></td><td>Worker streaming bytes from Graph API or staging</td><td>DOWNLOAD_FAILED, PARSING</td><td>Worker on stream start</td></tr>
+      <tr><td><span class="tag tag-red">DOWNLOAD_FAILED</span></td><td>HTTP error, timeout, or missing staging file</td><td>QUEUED (retry), FAILED_PERMANENT</td><td>Worker on exception</td></tr>
+      <tr><td><span class="tag tag-amber">PARSING</span></td><td>pdfminer/docx extracting page text</td><td>PARSE_FAILED, CHUNKING</td><td>Worker before parse loop</td></tr>
+      <tr><td><span class="tag tag-red">PARSE_FAILED</span></td><td>Corrupt file, unsupported encoding, parser crash</td><td>QUEUED (retry), FAILED_PERMANENT</td><td>Worker on parse exception</td></tr>
+      <tr><td><span class="tag tag-teal">CHUNKING</span></td><td>SemanticChunker running on page text</td><td>INDEXING</td><td>Worker between parse and index</td></tr>
+      <tr><td><span class="tag tag-purple">INDEXING</span></td><td>Bulk upsert to ES + Qdrant in progress</td><td>INDEX_FAILED, COMPLETED</td><td>Worker before bulk call</td></tr>
+      <tr><td><span class="tag tag-red">INDEX_FAILED</span></td><td>ES/Qdrant bulk error, network timeout</td><td>QUEUED (retry from last_page), FAILED_PERMANENT</td><td>Worker on bulk exception</td></tr>
+      <tr><td><span class="tag tag-green">COMPLETED</span></td><td>All pages indexed in ES and Qdrant</td><td>QUEUED (on re-index), DELETED</td><td>Worker after final flush</td></tr>
+      <tr><td><span class="tag tag-red">FAILED_PERMANENT</span></td><td>Exhausted 3 retries → sent to DLQ</td><td>QUEUED (manual intervention)</td><td>Worker after DLQ publish</td></tr>
+      <tr><td><span class="tag tag-gray">DELETED</span></td><td>SP delta reported deletion, ES/Qdrant cleaned up</td><td>— (terminal)</td><td>Worker delete handler</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Page events table (detailed progress)</h3>
+  <pre><span class="k">CREATE TABLE</span> document_page_events (
+  <span class="n">id</span>           UUID         <span class="k">PRIMARY KEY DEFAULT</span> gen_random_uuid(),
+  <span class="n">doc_id</span>       TEXT         <span class="k">NOT NULL REFERENCES</span> document_records(doc_id),
+  <span class="n">page_number</span>  INT          <span class="k">NOT NULL</span>,
+  <span class="n">chunks_count</span> INT,
+  <span class="n">worker_id</span>   TEXT,
+  <span class="n">indexed_at</span>  TIMESTAMPTZ  <span class="k">DEFAULT</span> now()
+);
+<span class="c">-- Written after each page flush. Enables exact "failed at page 5" queries.</span>
+<span class="c">-- SELECT * FROM document_page_events WHERE doc_id=? ORDER BY page_number;</span></pre>
+</section>
+
+<!-- ELASTICSEARCH -->
+<section id="elastic">
+  <h2>Elasticsearch — idempotent chunk indexing</h2>
+
+  <h3>Chunk ID generation — the idempotency anchor</h3>
+  <pre><span class="c"># Deterministic: same logical chunk always produces same ID</span>
+<span class="n">chunk_id</span> = hashlib.sha256(
+    f<span class="s">"{site_id}:{doc_id}:{chunk_index}"</span>.encode()
+).hexdigest()
+
+<span class="c"># Example:</span>
+<span class="n">chunk_id</span> = sha256(<span class="s">"site-hr:item-abc123:47"</span>) = <span class="s">"3f9a2c..."</span>
+
+<span class="c"># ES document ID = chunk_id → upsert semantics</span>
+{
+  <span class="k">"_op_type"</span>: <span class="s">"index"</span>,   <span class="c"># NOT "create" — allows overwrite</span>
+  <span class="k">"_index"</span>:   <span class="s">"sharepoint_docs"</span>,
+  <span class="k">"_id"</span>:      chunk_id,   <span class="c"># deterministic ID</span>
+  <span class="k">"_source"</span>:  chunk_data  <span class="c"># overwrites if exists</span>
+}</pre>
+
+  <h3>Index mapping (abbreviated)</h3>
+  <pre><span class="h">mappings.properties:</span>
+  <span class="c"># Identity</span>
+  <span class="k">chunk_id</span>:      keyword
+  <span class="k">doc_id</span>:        keyword
+  <span class="k">site_id</span>:       keyword
+  <span class="k">path_id</span>:       keyword        <span class="c">← filter by watched path</span>
+
+  <span class="c"># Document metadata</span>
+  <span class="k">doc_name</span>:      text + keyword (sub-field)
+  <span class="k">web_url</span>:       keyword, index=false
+  <span class="k">parent_path</span>:   keyword
+  <span class="k">mime_type</span>:     keyword
+  <span class="k">last_modified</span>: date
+  <span class="k">size_bytes</span>:    long
+
+  <span class="c"># Chunk position</span>
+  <span class="k">chunk_index</span>:   integer        <span class="c">← for stale chunk cleanup</span>
+  <span class="k">page_number</span>:   integer
+  <span class="k">total_pages</span>:   integer
+
+  <span class="c"># Content</span>
+  <span class="k">text</span>:          text (analyzer: custom_text)  <span class="c">← full-text search</span>
+  <span class="k">section_title</span>: text + keyword
+  <span class="k">section_level</span>: integer
+  <span class="k">is_table</span>:      boolean
+  <span class="k">is_heading</span>:    boolean
+  <span class="k">embedding_hint</span>:text            <span class="c">← prepended to text before embedding</span>
+
+  <span class="c"># ACL (security filter)</span>
+  <span class="k">acl.allowed_users</span>:  keyword[]  <span class="c">← filter by email</span>
+  <span class="k">acl.allowed_groups</span>: keyword[]  <span class="c">← filter by group ID</span>
+  <span class="k">acl.is_public</span>:      boolean</pre>
+
+  <h3>Stale chunk cleanup on re-index</h3>
+  <div class="box box-amber">
+    <div class="box-title">Edge case: doc shrinks between versions</div>
+    <p style="font-size:12px;">If doc v1 had 100 chunks (indices 0–99) and doc v2 has 80 chunks (indices 0–79), after re-indexing chunks 80–99 still exist in ES with old content. Fix:</p>
+    <pre style="margin-top:8px;"><span class="c"># After indexing all new chunks:</span>
+<span class="k">await</span> es.delete_by_query(
+  index=<span class="s">"sharepoint_docs"</span>,
+  body={<span class="s">"query"</span>: {<span class="s">"bool"</span>: {<span class="s">"must"</span>: [
+    {<span class="s">"term"</span>: {<span class="s">"doc_id"</span>: doc_id}},
+    {<span class="s">"range"</span>: {<span class="s">"chunk_index"</span>: {<span class="s">"gt"</span>: max_new_chunk}}}
+  ]}}}
+)</pre>
+  </div>
+</section>
+
+<!-- QDRANT -->
+<section id="qdrant">
+  <h2>Qdrant — vector storage for RAG</h2>
+  <p>Every chunk indexed to ES is also upserted to Qdrant as a vector point. The same <code>chunk_id</code> is used as the Qdrant point ID (converted to UUID). This ensures both stores are always in sync and idempotent.</p>
+
+  <h3>Collection configuration</h3>
+  <pre><span class="k">from</span> qdrant_client.models <span class="k">import</span> VectorParams, Distance
+
+client.create_collection(
+  collection_name=<span class="s">"sharepoint_chunks"</span>,
+  vectors_config=VectorParams(
+    size=<span class="v">1536</span>,               <span class="c"># OpenAI text-embedding-3-small</span>
+    distance=Distance.COSINE  <span class="c"># or EUCLID for dense retrieval</span>
+  ),
+  <span class="c"># Quantization for 4x storage reduction (optional)</span>
+  quantization_config=ScalarQuantization(
+    scalar=ScalarQuantizationConfig(type=ScalarType.INT8, quantile=<span class="v">0.99</span>)
+  )
+)</pre>
+
+  <h3>Point schema (payload)</h3>
+  <pre><span class="h">{</span>
+  <span class="c"># Vector</span>
+  <span class="k">"id"</span>:     <span class="s">"uuid-from-chunk_id"</span>,       <span class="c">// deterministic UUID</span>
+  <span class="k">"vector"</span>: [<span class="v">0.021</span>, <span class="v">-0.043</span>, ...],      <span class="c">// 1536-dim embedding</span>
+
+  <span class="c"># Payload (for filtering + retrieval)</span>
+  <span class="k">"payload"</span>: {
+    <span class="k">"chunk_id"</span>:      <span class="s">"3f9a2c..."</span>,
+    <span class="k">"doc_id"</span>:        <span class="s">"item-abc123"</span>,
+    <span class="k">"site_id"</span>:       <span class="s">"site-hr"</span>,
+    <span class="k">"path_id"</span>:       <span class="s">"a3f2c1"</span>,
+    <span class="k">"doc_name"</span>:      <span class="s">"Contract-Q1-2026.pdf"</span>,
+    <span class="k">"page_number"</span>:   <span class="v">7</span>,
+    <span class="k">"section_title"</span>: <span class="s">"Payment Terms"</span>,
+    <span class="k">"is_table"</span>:      <span class="v">false</span>,
+    <span class="k">"text"</span>:          <span class="s">"Payment is due within 30 days..."</span>,
+    <span class="k">"web_url"</span>:       <span class="s">"https://..."</span>,
+    <span class="c">// ACL — used in Qdrant filter at query time</span>
+    <span class="k">"acl_users"</span>:     [<span class="s">"alice@co.com"</span>, <span class="s">"bob@co.com"</span>],
+    <span class="k">"acl_groups"</span>:    [<span class="s">"group-legal"</span>],
+    <span class="k">"is_public"</span>:     <span class="v">false</span>
+  }
+<span class="h">}</span></pre>
+
+  <h3>RAG retrieval flow</h3>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num step-n-purple">1</div>
+      <div class="step-body">
+        <div class="step-title">Embed user query</div>
+        <div class="step-desc"><code>vector = openai.embeddings.create(input=query, model="text-embedding-3-small").data[0].embedding</code>. Same model used at indexing time.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-purple">2</div>
+      <div class="step-body">
+        <div class="step-title">Qdrant search with ACL filter</div>
+        <div class="step-desc">
+          <pre style="margin:6px 0;font-size:11px;">client.search(
+  collection_name=<span class="s">"sharepoint_chunks"</span>,
+  query_vector=vector,
+  limit=<span class="v">20</span>,
+  query_filter=Filter(should=[
+    FieldCondition(key=<span class="s">"is_public"</span>,      match=MatchValue(value=<span class="v">True</span>)),
+    FieldCondition(key=<span class="s">"acl_users"</span>,     match=MatchValue(value=user_email)),
+    FieldCondition(key=<span class="s">"acl_groups"</span>,    match=MatchAny(any=user_groups)),
+  ])
+)</pre>
+        </div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-teal">3</div>
+      <div class="step-body">
+        <div class="step-title">Fetch full chunks from ES by chunk_id</div>
+        <div class="step-desc">Qdrant returns chunk_ids. ES <code>mget</code> fetches full text + metadata. ES is the source of truth for text; Qdrant stores the vector index only.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-teal">4</div>
+      <div class="step-body">
+        <div class="step-title">Re-rank + assemble context</div>
+        <div class="step-desc">Optional: cross-encoder re-ranking of top-20 → top-5. Assemble: <code>embedding_hint + "\n" + text</code> per chunk. Pass to LLM as <code>system: context</code>.</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>Embedding generation in the pipeline</h3>
+  <pre><span class="c"># In document processor, after chunking:</span>
+<span class="k">async def</span> embed_and_upsert(chunks: List[Chunk]):
+    <span class="c"># Batch embedding API calls (max 2048 tokens per item)</span>
+    texts = [f<span class="s">"{c.embedding_hint}\n{c.text}"</span> <span class="k">for</span> c <span class="k">in</span> chunks]
+    response = <span class="k">await</span> openai_client.embeddings.create(
+        input=texts, model=<span class="s">"text-embedding-3-small"</span>
+    )
+    <span class="c"># Upsert to Qdrant (same chunk_id as ES → same point_id)</span>
+    points = [PointStruct(
+        id=chunk_id_to_uuid(c.chunk_id),  <span class="c"># deterministic UUID</span>
+        vector=response.data[i].embedding,
+        payload=build_qdrant_payload(c)
+    ) <span class="k">for</span> i, c <span class="k">in</span> enumerate(chunks)]
+    <span class="k">await</span> qdrant_client.upsert(
+        collection_name=<span class="s">"sharepoint_chunks"</span>,
+        points=points
+    )</pre>
+</section>
+
+<!-- ACL -->
+<section id="acl">
+  <h2>ACL system — per-chunk security</h2>
+
+  <h3>ACL resolution</h3>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num step-n-blue">1</div>
+      <div class="step-body">
+        <div class="step-title">Check Redis ACL cache</div>
+        <div class="step-desc">Key: <code>acl:{site_id}:{doc_id}</code> (TTL 30 min). Cache hit → use immediately, zero Graph API calls.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-blue">2</div>
+      <div class="step-body">
+        <div class="step-title">Fetch from Graph API</div>
+        <div class="step-desc"><code>GET /sites/{site_id}/drive/items/{doc_id}/permissions</code>. Parse all <code>grantedTo</code> and <code>grantedToIdentitiesV2</code> entries. Detect anonymous link (<code>is_public = true</code>). HTTP 403 → treat as private (no user/group).</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-blue">3</div>
+      <div class="step-body">
+        <div class="step-title">Cache result + attach to every chunk</div>
+        <div class="step-desc">Write to Redis. Same ACL dict reference attached to all chunks of the document — no repeated API calls during chunking. Stored in both ES and Qdrant payload.</div>
+      </div>
+    </div>
+  </div>
+
+  <h3>ACL structure stored on every chunk</h3>
+  <pre><span class="k">"acl"</span>: {
+  <span class="k">"allowed_users"</span>:  [<span class="s">"alice@company.com"</span>, <span class="s">"bob@company.com"</span>],
+  <span class="k">"allowed_groups"</span>: [<span class="s">"group-id-legal"</span>, <span class="s">"group-id-exec"</span>],
+  <span class="k">"is_public"</span>:      <span class="v">false</span>
+}</pre>
+
+  <h3>Query-time enforcement</h3>
+  <div class="box box-blue">
+    <div class="box-title">ES — ACL as filter (pre-scoring)</div>
+    <pre style="margin-top:6px;"><span class="k">"filter"</span>: [{<span class="k">"bool"</span>: {<span class="k">"should"</span>: [
+  {<span class="k">"term"</span>: {<span class="k">"acl.is_public"</span>: <span class="v">true</span>}},
+  {<span class="k">"term"</span>: {<span class="k">"acl.allowed_users"</span>:  user_email}},
+  {<span class="k">"terms"</span>:{<span class="k">"acl.allowed_groups"</span>: user_groups}}
+], <span class="k">"minimum_should_match"</span>: <span class="v">1</span>}}]
+<span class="c"># Filter runs BEFORE scoring → ES skips non-matching shards entirely</span>
+<span class="c"># Never use post_filter for security — it scores then discards</span></pre>
+  </div>
+
+  <h3>ACL for list items (People, Projects)</h3>
+  <p>List items inherit SharePoint site permissions. The connector marks all list item chunks with <code>is_public: false</code>, <code>allowed_users: []</code>, <code>allowed_groups: []</code>. In production, extend this by resolving the site's default permission group and setting <code>allowed_groups: [site_members_group_id]</code>.</p>
+
+  <h3>ACL for user uploads</h3>
+  <p>The uploader's email is stored as the only <code>allowed_user</code>. If no authenticated user is identified, <code>is_public: true</code> is set. Document owners can later update sharing via a separate API call that patches the ACL in both ES and Qdrant.</p>
+</section>
+
+<!-- WEBHOOKS -->
+<section id="webhooks">
+  <h2>SharePoint webhooks — event-driven indexing</h2>
+
+  <div class="callout callout-amber">
+    <p><strong>Critical quirk</strong> SharePoint webhook payloads do NOT contain what changed. They say "something changed in this drive/list." Your handler must call the Graph API delta endpoint to discover the actual changes. The notification is a trigger, not a diff.</p>
+  </div>
+
+  <h3>Subscription lifecycle</h3>
+  <pre><span class="c"># Create subscription (POST /subscriptions)</span>
+{
+  <span class="k">"changeType"</span>:         <span class="s">"updated"</span>,     <span class="c">// always "updated" for drives</span>
+  <span class="k">"notificationUrl"</span>:    <span class="s">"https://crawler.co/api/webhooks/sharepoint"</span>,
+  <span class="k">"resource"</span>:           <span class="s">"/sites/{site_id}/drive/root"</span>,
+  <span class="k">"expirationDateTime"</span>: <span class="s">"2026-03-25T..."</span>, <span class="c">// max 4230 minutes from now</span>
+  <span class="k">"clientState"</span>:        <span class="s">"hmac-32-chars"</span>  <span class="c">// echoed back for validation</span>
+}
+<span class="c"># SP validates our endpoint with GET ?validationToken=xxx → echo back as text/plain
+# Auto-renewal: background loop checks every 12h, renews subscriptions expiring in &lt;24h</span></pre>
+
+  <h3>Notification handling flow</h3>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-num step-n-amber">1</div>
+      <div class="step-body">
+        <div class="step-title">Receive POST /api/webhooks/sharepoint</div>
+        <div class="step-desc">Extract <code>clientState</code> from notification. Validate against expected HMAC. Extract <code>site_id</code> from <code>resource</code> field.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-amber">2</div>
+      <div class="step-body">
+        <div class="step-title">Return 202 immediately (≤5 second rule)</div>
+        <div class="step-desc">SharePoint will retry the notification if we don't respond within 5 seconds. Return 202 before doing any work. Schedule processing as a FastAPI <code>BackgroundTask</code>.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-amber">3</div>
+      <div class="step-body">
+        <div class="step-title">Background: deduplicate by site_id</div>
+        <div class="step-desc">Multiple notifications for the same site in one batch → one delta call. Group by <code>site_id</code> before calling Graph API.</div>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num step-n-amber">4</div>
+      <div class="step-body">
+        <div class="step-title">Call delta_crawl for affected WatchedPaths</div>
+        <div class="step-desc">Find all active WatchedPaths for this <code>site_id</code>. Call <code>connector.crawl_path(path)</code> for each. Publish changed docs to Kafka with <code>priority=8</code> (higher than scheduled crawl's priority=3).</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ID LINEAGE -->
+<section id="ids">
+  <h2>Metadata and ID lineage</h2>
+
+  <h3>doc_id generation</h3>
+  <table>
+    <thead><tr><th>Source</th><th>doc_id formula</th><th>Example</th></tr></thead>
+    <tbody>
+      <tr><td>SharePoint drive item</td><td>Graph API item ID (opaque string, globally unique)</td><td><code>01ABCXYZ...</code></td></tr>
+      <tr><td>SharePoint list item</td><td><code>"list:{list_id}:{item_id}"</code></td><td><code>list:list-people:42</code></td></tr>
+      <tr><td>User upload</td><td><code>SHA256("upload:" + SHA256(file_bytes) + ":" + filename)</code></td><td><code>3a9f2c...</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3>chunk_id — the universal idempotency key</h3>
+  <pre><span class="c"># Same formula used in ES, Qdrant, Postgres, and Redis</span>
+chunk_id = sha256(<span class="s">f"{site_id}:{doc_id}:{chunk_index}"</span>)
+
+<span class="c"># Qdrant requires UUID — deterministic conversion:</span>
+<span class="k">import</span> uuid
+point_id = str(uuid.UUID(chunk_id[:<span class="v">32</span>]))  <span class="c"># first 32 hex chars → UUID</span>
+
+<span class="c"># Properties:</span>
+<span class="c">#   • Same logical chunk always = same ID</span>
+<span class="c">#   • Different chunk_index = different ID (even same doc)</span>
+<span class="c">#   • Retry/replay = identical IDs = safe overwrite</span>
+<span class="c">#   • Cross-system sync: ES and Qdrant always use same ID</span></pre>
+
+  <h3>Metadata attached to every chunk</h3>
+  <div class="grid2">
+    <div class="box">
+      <div class="box-title" style="color:var(--blue)">Document-level (from connector)</div>
+      <div class="kv">
+        <div class="kv-row"><div class="kv-key">doc_id</div><div class="kv-val">Graph API item ID or derived</div></div>
+        <div class="kv-row"><div class="kv-key">site_id</div><div class="kv-val">Graph API site identifier</div></div>
+        <div class="kv-row"><div class="kv-key">path_id</div><div class="kv-val">Which WatchedPath sourced this</div></div>
+        <div class="kv-row"><div class="kv-key">doc_name</div><div class="kv-val">Filename or list item title</div></div>
+        <div class="kv-row"><div class="kv-key">web_url</div><div class="kv-val">SP URL for deep-linking</div></div>
+        <div class="kv-row"><div class="kv-key">parent_path</div><div class="kv-val">Folder path within site</div></div>
+        <div class="kv-row"><div class="kv-key">mime_type</div><div class="kv-val">application/pdf etc.</div></div>
+        <div class="kv-row"><div class="kv-key">last_modified</div><div class="kv-val">SP lastModifiedDateTime</div></div>
+        <div class="kv-row"><div class="kv-key">size_bytes</div><div class="kv-val">Original file size</div></div>
+      </div>
+    </div>
+    <div class="box">
+      <div class="box-title" style="color:var(--teal)">Chunk-level (from processor)</div>
+      <div class="kv">
+        <div class="kv-row"><div class="kv-key">chunk_id</div><div class="kv-val">SHA256 deterministic ID</div></div>
+        <div class="kv-row"><div class="kv-key">chunk_index</div><div class="kv-val">Sequential within doc (0-based)</div></div>
+        <div class="kv-row"><div class="kv-key">page_number</div><div class="kv-val">Source page (1-based)</div></div>
+        <div class="kv-row"><div class="kv-key">total_pages</div><div class="kv-val">Total pages in document</div></div>
+        <div class="kv-row"><div class="kv-key">section_title</div><div class="kv-val">Detected heading above chunk</div></div>
+        <div class="kv-row"><div class="kv-key">section_level</div><div class="kv-val">Heading depth (1–6)</div></div>
+        <div class="kv-row"><div class="kv-key">is_table</div><div class="kv-val">Parsed from [TABLE] markers</div></div>
+        <div class="kv-row"><div class="kv-key">embedding_hint</div><div class="kv-val">"Document: {name} | {section}"</div></div>
+        <div class="kv-row"><div class="kv-key">char_count</div><div class="kv-val">Text length for debug/analytics</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- BACKGROUND TASKS -->
+<section id="background">
+  <h2>Background tasks — all long-running processes</h2>
+
+  <table>
+    <thead><tr><th>Task</th><th>Owner</th><th>Interval</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>PathCrawlerRegistry.start()</strong></td>
+        <td>API process</td>
+        <td>Every 60s (reconcile)</td>
+        <td>Diffs active WatchedPaths vs running asyncio Tasks. Starts new crawlers, stops disabled ones, restarts crashed ones.</td>
+      </tr>
+      <tr>
+        <td><strong>PathCrawlerRegistry._crawler_loop()</strong></td>
+        <td>API process</td>
+        <td>Per-path interval (5–240 min)</td>
+        <td>One task per WatchedPath. Runs delta crawl, publishes to Kafka, updates path status in Redis.</td>
+      </tr>
+      <tr>
+        <td><strong>CrawlWorker._lock_heartbeat()</strong></td>
+        <td>Worker process</td>
+        <td>Every 60s</td>
+        <td>Refreshes Redis lock TTL (300s) for docs currently being processed. Dies when processing completes or worker crashes.</td>
+      </tr>
+      <tr>
+        <td><strong>CrawlWorker.worker_heartbeat()</strong></td>
+        <td>Worker process</td>
+        <td>Every poll cycle (≈5s)</td>
+        <td>Updates <code>worker:active:{worker_id}</code> in Redis. API uses this to show live worker count.</td>
+      </tr>
+      <tr>
+        <td><strong>subscription_renewal_loop()</strong></td>
+        <td>API process</td>
+        <td>Every 12 hours</td>
+        <td>Lists all SP webhook subscriptions. Renews any expiring within 24 hours. Subscriptions expire every 4,230 minutes (~3 days).</td>
+      </tr>
+      <tr>
+        <td><strong>staging_cleanup</strong></td>
+        <td>Worker/cron</td>
+        <td>Every 6 hours</td>
+        <td>Removes temp files in upload_staging_dir older than 24 hours. Guards against crash-orphaned upload files consuming disk.</td>
+      </tr>
+      <tr>
+        <td><strong>_delayed_retry()</strong></td>
+        <td>Worker process</td>
+        <td>Per-failure (30/120/300s)</td>
+        <td>Spawned as detached asyncio task. Sleeps, then re-publishes failed message to Kafka with incremented retry_count.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Process topology (production K8s)</h3>
+  <div class="arch-box"><span class="am">API Deployment  (2-3 pods)
+  uvicorn api.app:app
+  ├── FastAPI routes (CRUD + upload + webhooks)
+  ├── PathCrawlerRegistry  ← asyncio background task
+  │     └── N × crawler_loop tasks (one per active WatchedPath)
+  └── subscription_renewal_loop
+
+Worker Deployment  (5-20 pods, HPA on Kafka consumer lag)
+  python main.py worker --count 3
+  ├── CrawlWorker-0  (semaphore=10)
+  ├── CrawlWorker-1  (semaphore=10)
+  └── CrawlWorker-2  (semaphore=10)
+
+HPA trigger: Kafka consumer group lag > 500 messages → scale up workers
+             Kafka lag < 50 messages for 5 min → scale down
+
+Redis Cluster  (3 primaries, 3 replicas)
+Kafka (Confluent Cloud or self-hosted, 3 brokers)
+Elasticsearch (3 nodes, 3 shards, 1 replica)
+Qdrant (3 nodes, replication_factor=2)
+Postgres (RDS / Cloud SQL, 1 primary + 1 read replica)</span></div>
+</section>
+
+</main>
+</div>
+
+<script>
+const sections = document.querySelectorAll('section[id]');
+const links = document.querySelectorAll('nav a[href^="#"]');
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id));
+    }
+  });
+}, { threshold: 0.2, rootMargin: '-60px 0px -60% 0px' });
+sections.forEach(s => observer.observe(s));
+links.forEach(l => l.addEventListener('click', e => {
+  e.preventDefault();
+  document.querySelector(l.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}));
+</script>
+</body>
+</html>

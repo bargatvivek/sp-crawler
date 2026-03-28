@@ -1,0 +1,25 @@
+# Node
+node_modules/
+dist/
+.tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Env
+.env
+.env.*
+
+# OS
+.DS_Store
+
+# Runtime
+logs/
+*.log
+/tmp/upload_staging/

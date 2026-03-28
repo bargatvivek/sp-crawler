@@ -1,0 +1,19 @@
+from typing import Protocol
+
+from sp_crawler_common.contracts.messages import CrawlMessage
+
+
+class CrawlConsumer(Protocol):
+    async def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
+
+    async def poll(self) -> list[CrawlMessage]: ...
+
+    async def commit(self) -> None: ...
+
+
+class CrawlPublisher(Protocol):
+    async def publish_retry(self, message: CrawlMessage) -> None: ...
+
+    async def publish_dlq(self, message: CrawlMessage) -> None: ...

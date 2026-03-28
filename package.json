@@ -1,0 +1,27 @@
+{
+  "name": "sp-crawler-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "ui:dev": "ng serve ui",
+    "ui:build": "ng build ui",
+    "ui:test": "ng test ui --watch=false",
+    "lint": "echo 'Configure ESLint/ruff in CI'"
+  },
+  "devDependencies": {
+    "@angular-devkit/build-angular": "^19.0.0",
+    "@angular/cli": "^19.0.0",
+    "typescript": "^5.6.3"
+  },
+  "dependencies": {
+    "@angular/common": "^19.2.20",
+    "@angular/compiler": "^19.2.20",
+    "@angular/core": "^19.2.20",
+    "@angular/forms": "^19.2.20",
+    "@angular/platform-browser": "^19.2.20",
+    "@angular/router": "^19.2.20",
+    "rxjs": "^7.8.2",
+    "zone.js": "^0.15.1"
+  }
+}
